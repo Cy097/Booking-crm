@@ -436,6 +436,23 @@ export default function DashboardPage() {
   const groupOfferCount = dateBookings.filter(b => b.discountType && b.discountType.startsWith("Group offer")).length;
   const bigBuffetCount = dateBookings.filter(b => b.discountType === "Big Buffet").length;
 
+  const goTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const potentialCount = dateBookings.filter(b => b.bookingType === "potential").length;
+  const statusBars = [
+    { label: "Confirmed", value: confirmedCount, color: "var(--ok)" },
+    { label: "Token paid", value: tokenPaidCount, color: "var(--blue)" },
+    { label: "Token unpaid", value: tokenUnpaidCount, color: "var(--bad)" },
+    { label: "Token not taken", value: tokenNotTakenCount, color: "var(--warn)" },
+    { label: "Pending", value: pendingCount, color: "var(--warn)" },
+    { label: "Potential", value: potentialCount, color: "var(--blue)" },
+    { label: "Settled", value: settledCount, color: "var(--ok)" },
+    { label: "Group offers", value: groupOfferCount, color: "var(--blue)" },
+  ];
+  const barMax = Math.max(1, ...statusBars.map((x) => x.value));
+  const tokenTotal = tokenPaidCount + tokenUnpaidCount;
+  const tokenPct = tokenTotal ? Math.round((tokenPaidCount / tokenTotal) * 100) : 0;
+  const ringLen = 2 * Math.PI * 60;
+
   if (loading) {
     return (
       <div style={{ display: 'flex', minHeight: '100vh', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)' }}>
@@ -448,58 +465,49 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="crm-container">
-      {/* Header */}
-      <header className="crm-header">
-        <div className="header-left">
-          <div className="logo-box">
-            <i className={`fa-solid ${adminMode ? "fa-crown" : "fa-user-gear"} logo-icon`}></i>
-            <div>
-              <h1 className="app-title">
-                {adminMode ? "Admin Master Access" : "My Personal"} <span className="badge-tag">
-                  {adminMode ? "All Users View" : "Personal Hub"}
-                </span>
-              </h1>
-              <p className="app-subtitle">{getTimeGreeting()}, <strong>{user?.name || user?.email}</strong>. {adminMode ? "Super Admin Access: Viewing ALL bookings across system" : "Personal Booking & Token Dashboard"}</p>
-            </div>
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="Main navigation">
+        <div className="sidebar-brand">
+          <i className={`fa-solid ${adminMode ? "fa-crown" : "fa-user-gear"} logo-icon`}></i>
+          <div>
+            <div className="sidebar-title">Booking Hub</div>
+            <div className="sidebar-sub">{adminMode ? "Admin · All users" : "Personal hub"}</div>
           </div>
         </div>
-
-        <div className="header-right">
-          <div className="header-group">
-            <button onClick={openAddModal} className="btn btn-primary">
-              <i className="fa-solid fa-plus"></i> New Booking
-            </button>
-            <button onClick={exportToExcel} className="btn btn-excel">
-              <i className="fa-solid fa-file-excel"></i> Export Sheet (.xlsx)
-            </button>
-          </div>
-
-          <div className="header-group">
-            <button onClick={toggleAdminView} className="btn btn-switch">
-              <i className={`fa-solid ${adminMode ? "fa-user" : "fa-crown"}`}></i>
-              {adminMode ? "Switch to Personal View" : "Admin Super Access"}
-            </button>
-            {adminMode && user?.role === 'admin' && (
-              <button onClick={openAccountManagement} className="btn btn-secondary" title="Manage accounts">
-                <i className="fa-solid fa-users-gear"></i> Manage Accounts
-              </button>
-            )}
-          </div>
-
-          <div className="header-group">
-            {user && (
-              <button onClick={() => setShowAccountModal(true)} className="btn btn-ghost" title="View Account Profile">
-                <span className="user-avatar">{user.name ? user.name[0].toUpperCase() : 'U'}</span>
-                <span>Account</span>
-              </button>
-            )}
-            <button onClick={handleLogout} className="btn btn-ghost" title="Sign Out">
-              <i className="fa-solid fa-right-from-bracket"></i> Sign Out
-            </button>
-          </div>
+        <nav className="sidebar-nav">
+          <div className="nav-label">Workspace</div>
+          <button className={`nav-item ${activeTab === "ALL" ? "on" : ""}`} onClick={() => { setActiveTab("ALL"); window.scrollTo({ top: 0, behavior: "smooth" }); }}><i className="fa-solid fa-table-columns"></i> Dashboard</button>
+          <button className="nav-item" onClick={() => goTo("bookings-table")}><i className="fa-solid fa-calendar-check"></i> All bookings</button>
+          <button className="nav-item" onClick={() => goTo("callback-tracker")}><i className="fa-solid fa-phone-volume"></i> Callbacks {callbackBookings.length > 0 && <span className="nav-count">{callbackBookings.length}</span>}</button>
+          <button className="nav-item" onClick={() => { setActiveTab("PAID"); goTo("bookings-table"); }}><i className="fa-solid fa-coins"></i> Token ledger</button>
+          <div className="nav-label">Account</div>
+          {adminMode && user?.role === "admin" && (
+            <button className="nav-item" onClick={openAccountManagement}><i className="fa-solid fa-users-gear"></i> Manage accounts</button>
+          )}
+          <button className="nav-item" onClick={toggleAdminView}><i className={`fa-solid ${adminMode ? "fa-user" : "fa-crown"}`}></i> {adminMode ? "Personal view" : "Admin view"}</button>
+          {user && (
+            <button className="nav-item" onClick={() => setShowAccountModal(true)}><i className="fa-solid fa-id-badge"></i> My account</button>
+          )}
+        </nav>
+        <div className="sidebar-foot">
+          <button className="nav-item" onClick={handleLogout}><i className="fa-solid fa-right-from-bracket"></i> Sign out</button>
         </div>
-      </header>
+      </aside>
+
+      <div className="shell-main">
+        <header className="topbar">
+          <div>
+            <h1 className="page-title">Dashboard Overview</h1>
+            <p className="page-sub">{getTimeGreeting()}, <strong>{user?.name || user?.email}</strong>. {adminMode ? "Super admin access: viewing all bookings across the system." : "Your personal booking and token dashboard."}</p>
+          </div>
+          <div className="topbar-actions">
+            <span className="digital-clock" aria-live="off">{currentTime.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
+            <button onClick={exportToExcel} className="btn btn-excel"><i className="fa-solid fa-file-excel"></i> Export (.xlsx)</button>
+            <button onClick={openAddModal} className="btn btn-primary"><i className="fa-solid fa-plus"></i> New booking</button>
+            {user && <button className="user-chip" onClick={() => setShowAccountModal(true)} aria-label="Open account profile">{user.name ? user.name[0].toUpperCase() : "U"}</button>}
+          </div>
+        </header>
+        <div className="crm-container">
 
       {/* Metrics Dashboard */}
       <section className="metrics-grid">
@@ -547,6 +555,33 @@ export default function DashboardPage() {
             <h2 className="metric-value">{groupOfferCount}</h2>
             <div className="metric-subtext">Group Offers (4, 6, 8) Claimed</div>
           </div>
+        </div>
+      </section>
+
+      {/* Insights */}
+      <section className="insights-grid" aria-label="Insights">
+        <div className="insight-card">
+          <h2 className="insight-title">Bookings by status</h2>
+          <div className="bar-list">
+            {statusBars.map((x) => (
+              <div className="bar-row" key={x.label}>
+                <span className="bar-label">{x.label}</span>
+                <div className="bar-track"><div className="bar-fill" style={{ width: `${(x.value / barMax) * 100}%`, background: x.color }}></div></div>
+                <strong className="bar-value">{x.value}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="insight-card ring-card">
+          <h2 className="insight-title">Token collection</h2>
+          <div className="ring-wrap">
+            <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label={`${tokenPaidCount} of ${tokenTotal} tokens paid`}>
+              <circle cx="75" cy="75" r="60" fill="none" stroke="var(--bad-bg)" strokeWidth="14" />
+              <circle cx="75" cy="75" r="60" fill="none" stroke="var(--ok)" strokeWidth="14" strokeLinecap="round" strokeDasharray={`${(tokenPct / 100) * ringLen} ${ringLen}`} transform="rotate(-90 75 75)" />
+            </svg>
+            <div className="ring-center"><strong>{tokenPct}%</strong><span>paid</span></div>
+          </div>
+          <div className="text-muted">{tokenPaidCount} paid · {tokenUnpaidCount} unpaid of {tokenTotal} tokens</div>
         </div>
       </section>
 
@@ -633,7 +668,7 @@ export default function DashboardPage() {
       </section>
 
       {/* Callback tracker */}
-      <section className="callback-tracker" aria-labelledby="callback-tracker-title">
+      <section id="callback-tracker" className="callback-tracker" aria-labelledby="callback-tracker-title">
         <div className="callback-tracker-header">
           <div>
             <span className="section-kicker"><i className="fa-solid fa-phone-volume"></i> Follow-up queue</span>
@@ -671,7 +706,7 @@ export default function DashboardPage() {
       </section>
 
       {/* Table */}
-      <main className="table-container-card">
+      <main id="bookings-table" className="table-container-card">
         <div className="table-header-bar">
           <div style={{ fontSize: '0.85rem' }}>
             Showing <strong>{filteredBookings.length}</strong> of <strong>{bookings.length}</strong> {adminMode ? "master system" : "personal"} rows
@@ -1000,6 +1035,8 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }
