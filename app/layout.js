@@ -15,11 +15,8 @@ export const metadata = {
   title: 'Booking Hub — Booking CRM & Token Ledger',
   description: 'A multi-user booking CRM for managing restaurant bookings, callbacks, token payments, and team access.',
   icons: {
-    icon: [
-      { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/icon-light-32x32.png', sizes: '32x32', type: 'image/png' },
-    ],
-    apple: '/apple-icon.png',
+    icon: [{ url: '/icon.svg?v=2', type: 'image/svg+xml' }],
+    shortcut: '/icon.svg?v=2',
   },
 };
 
