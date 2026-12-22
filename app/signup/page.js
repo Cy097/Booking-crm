@@ -37,79 +37,71 @@ export default function SignUpPage() {
   };
 
   return (
-    <div className="auth-page-container">
-      <div className="auth-card">
-        <div className="auth-header">
-          <i className="fa-solid fa-user-plus auth-logo"></i>
-          <h1 className="auth-title">Create Account</h1>
-          <p className="auth-subtitle">Register for your Master Booking Control Hub</p>
+    <main className="auth">
+      <section className="card auth-card" aria-labelledby="signup-title">
+        <div className="auth-head">
+          <span className="auth-logo" aria-hidden="true"><i className="fa-solid fa-user-plus"></i></span>
+          <h1 id="signup-title">Create account</h1>
+          <p>Start your own Booking Hub ledger</p>
         </div>
 
         {error && (
-          <div className="error-message-box">
-            <i className="fa-solid fa-circle-exclamation" style={{ marginRight: '6px' }}></i> {error}
-          </div>
+          <p className="auth-error" role="alert">
+            <i className="fa-solid fa-circle-exclamation" aria-hidden="true"></i> {error}
+          </p>
         )}
 
-        <form onSubmit={handleSubmit} className="auth-form">
-          <div className="form-group">
-            <label htmlFor="name">Full Name</label>
-            <div className="input-icon-wrapper">
-              <i className="fa-solid fa-user input-icon"></i>
-              <input
-                id="name"
-                type="text"
-                required
-                placeholder="John Doe"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
+        <form className="stack" onSubmit={handleSubmit}>
+          <div className="field">
+            <label htmlFor="name">Name</label>
+            <input
+              id="name"
+              type="text"
+              required
+              autoComplete="name"
+              placeholder="John Doe"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </div>
 
-          <div className="form-group">
-            <label htmlFor="email">Email Address</label>
-            <div className="input-icon-wrapper">
-              <i className="fa-solid fa-envelope input-icon"></i>
-              <input
-                id="email"
-                type="email"
-                required
-                placeholder="name@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
+          <div className="field">
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="name@company.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
           </div>
 
-          <div className="form-group">
+          <div className="field">
             <label htmlFor="password">Password</label>
-            <div className="input-icon-wrapper">
-              <i className="fa-solid fa-lock input-icon"></i>
-              <input
-                id="password"
-                type="password"
-                required
-                placeholder="Create password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
+            <input
+              id="password"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              placeholder="At least 8 characters"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </div>
 
-          <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ marginTop: '8px' }}>
-            {loading ? (
-              <span><i className="fa-solid fa-circle-notch fa-spin"></i> Creating account...</span>
-            ) : (
-              <span><i className="fa-solid fa-check-circle"></i> Create Account</span>
-            )}
+          <button type="submit" className="btn p cta" disabled={loading}>
+            <span>{loading ? 'Creating account…' : 'Create account'}</span>
+            <i className={`fa-solid ${loading ? 'fa-circle-notch fa-spin' : 'fa-arrow-right'}`} aria-hidden="true"></i>
           </button>
         </form>
 
-        <div className="auth-footer">
-          Already have an account? <Link href="/login">Sign In</Link>
-        </div>
-      </div>
-    </div>
+        <p className="auth-foot">
+          Already have an account? <Link href="/login">Sign in</Link>
+        </p>
+      </section>
+    </main>
   );
 }

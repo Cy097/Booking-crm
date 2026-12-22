@@ -1,26 +1,47 @@
+import './theme.css';
+import './app.css';
 import './globals.css';
 import Script from 'next/script';
+import { Figtree } from 'next/font/google';
+
+const figtree = Figtree({
+  subsets: ['latin', 'latin-ext'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-figtree',
+  display: 'swap',
+});
 
 export const metadata = {
-  title: 'Master Booking Control Hub (Netlify Edition)',
-  description: 'Multi-User Booking CRM & Token Ledger on Netlify',
+  title: 'Booking Hub — Booking CRM & Token Ledger',
+  description: 'A multi-user booking CRM for managing restaurant bookings, callbacks, token payments, and team access.',
   icons: {
-    icon: [
-      { url: 'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/bookkeeping-zmQLx5LrsSmFy2MeoyPLyznm7OsAqg.png', type: 'image/png' },
-    ],
-    apple: '/apple-icon.png',
+    icon: [{ url: '/icon.svg?v=2', type: 'image/svg+xml' }],
+    shortcut: '/icon.svg?v=2',
   },
 };
 
+export const viewport = {
+  themeColor: '#171415',
+};
+
+const themeInit = `try{var t=JSON.parse(localStorage.getItem('bh-theme')||'{}')||{};var r=document.documentElement;if(t.a)r.style.setProperty('--accent',t.a);r.dataset.base=t.b||'warm';r.dataset.btn=t.s||'fill';r.dataset.amoled=t.m===0?'off':'on';}catch(e){}`;
+
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-base="warm"
+      data-btn="fill"
+      data-amoled="on"
+      suppressHydrationWarning
+      className={figtree.variable}
+    >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';document.documentElement.classList.add('theme-switching');document.documentElement.dataset.theme=t;requestAnimationFrame(function(){document.documentElement.classList.remove('theme-switching')});}catch(e){}})()` }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+        <Script id="theme-init" strategy="beforeInteractive">
+          {themeInit}
+        </Script>
       </head>
       <body>
         {children}

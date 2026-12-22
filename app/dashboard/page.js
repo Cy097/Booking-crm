@@ -1,6 +1,8 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { Sparkline, TrendChart, HeroArt, DishArt } from '@/components/dashboard/charts';
+import ThemePanel from '@/components/theme-panel';
 
 function formatINR(num) {
   const val = parseFloat(num) || 0;
@@ -22,6 +24,22 @@ function getTimeGreeting() {
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
   return "Good evening";
+}
+
+function statusTone(status) {
+  if (status === "Confirmed" || status === "Settled") return "ok";
+  if (status === "Pending") return "warn";
+  if (status === "Not Confirmed" || status === "Cancelled") return "bad";
+  if (status === "Rescheduled") return "info";
+  return "";
+}
+
+function tokenTone(status) {
+  if (status === "Token Paid") return "ok";
+  if (status === "Token Not Paid") return "bad";
+  if (status === "Token Not Taken") return "warn";
+  if (status === "Settled") return "info";
+  return "";
 }
 
 export default function DashboardPage() {
@@ -83,6 +101,18 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    if (!showModal && !showAccountModal && !showAccountManagement) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return;
+      setShowModal(false);
+      setShowAccountModal(false);
+      setShowAccountManagement(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showModal, showAccountModal, showAccountManagement]);
+
+  useEffect(() => {
     fetch('/api/auth/me')
       .then(res => res.json())
       .then(data => {
@@ -119,7 +149,7 @@ export default function DashboardPage() {
     const nextAdmin = !adminMode;
     setAdminMode(nextAdmin);
     fetchBookings(nextAdmin);
-    showNotification(nextAdmin ? "👑 Admin View Activated: Showing ALL users' bookings" : "👤 Personal View Activated", "info");
+    showNotification(nextAdmin ? "Admin view on: showing all users' bookings" : "Personal view on", "info");
   };
 
   const handleLogout = async () => {
@@ -434,461 +464,665 @@ export default function DashboardPage() {
   const confirmedCount = dateBookings.filter(b => b.bookingStatus === "Confirmed").length;
   const pendingCount = dateBookings.filter(b => b.bookingStatus === "Pending").length;
   const groupOfferCount = dateBookings.filter(b => b.discountType && b.discountType.startsWith("Group offer")).length;
-  const bigBuffetCount = dateBookings.filter(b => b.discountType === "Big Buffet").length;
 
   const goTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  const potentialCount = dateBookings.filter(b => b.bookingType === "potential").length;
-  const statusBars = [
-    { label: "Confirmed", value: confirmedCount, color: "var(--ok)" },
-    { label: "Token paid", value: tokenPaidCount, color: "var(--blue)" },
-    { label: "Token unpaid", value: tokenUnpaidCount, color: "var(--bad)" },
-    { label: "Token not taken", value: tokenNotTakenCount, color: "var(--warn)" },
-    { label: "Pending", value: pendingCount, color: "var(--warn)" },
-    { label: "Potential", value: potentialCount, color: "var(--blue)" },
-    { label: "Settled", value: settledCount, color: "var(--ok)" },
-    { label: "Group offers", value: groupOfferCount, color: "var(--blue)" },
+
+  const overviewBookings = bookings;
+  const overviewPaid = overviewBookings.filter((b) => b.tokenStatus === "Token Paid");
+  const overviewPaidCount = overviewPaid.length;
+  const overviewUnpaidCount = overviewBookings.filter((b) => b.tokenStatus === "Token Not Paid").length;
+  const overviewNotTakenCount = overviewBookings.filter((b) => b.tokenStatus === "Token Not Taken").length;
+  const overviewSettledCount = overviewBookings.filter((b) => b.tokenStatus === "Settled").length;
+  const overviewPaidAmt = overviewPaid.reduce((sum, b) => sum + (parseFloat(b.tokenAmount) || 0), 0);
+  const overviewConfirmedCount = overviewBookings.filter((b) => b.bookingStatus === "Confirmed").length;
+  const overviewPendingCount = overviewBookings.filter((b) => b.bookingStatus === "Pending").length;
+  const overviewPotentialCount = overviewBookings.filter((b) => b.bookingType === "potential").length;
+  const overviewGroupCount = overviewBookings.filter((b) => b.discountType && b.discountType.startsWith("Group offer")).length;
+  const overviewStatusBars = [
+    { label: "Confirmed", value: overviewConfirmedCount, color: "var(--ok)" },
+    { label: "Token paid", value: overviewPaidCount, color: "var(--accent-hi)" },
+    { label: "Token unpaid", value: overviewUnpaidCount, color: "var(--bad)" },
+    { label: "Token not taken", value: overviewNotTakenCount, color: "var(--warn)" },
+    { label: "Pending", value: overviewPendingCount, color: "var(--warn)" },
+    { label: "Potential", value: overviewPotentialCount, color: "var(--accent)" },
+    { label: "Settled", value: overviewSettledCount, color: "var(--ok)" },
+    { label: "Group offers", value: overviewGroupCount, color: "var(--info)" },
   ];
-  const barMax = Math.max(1, ...statusBars.map((x) => x.value));
-  const tokenTotal = tokenPaidCount + tokenUnpaidCount;
-  const tokenPct = tokenTotal ? Math.round((tokenPaidCount / tokenTotal) * 100) : 0;
-  const ringLen = 2 * Math.PI * 60;
+  const overviewBarMax = Math.max(1, ...overviewStatusBars.map((item) => item.value));
+  const overviewTokenTotal = overviewPaidCount + overviewUnpaidCount;
+  const overviewTokenPct = overviewTokenTotal ? Math.round((overviewPaidCount / overviewTokenTotal) * 100) : 0;
+
+  const toDayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const daysEndingToday = (count, offset = 0) => Array.from({ length: count }, (_, index) => {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() - offset - (count - 1 - index));
+    return toDayKey(date);
+  });
+  const currentWeekDays = daysEndingToday(7);
+  const previousWeekDays = daysEndingToday(7, 7);
+  const bookingDay = (booking) => String(booking.createdAt || booking.bookingDate || "").slice(0, 10);
+  const dailySeries = (days, predicate, getValue) => days.map((day) => overviewBookings
+    .filter((booking) => bookingDay(booking) === day && (!predicate || predicate(booking)))
+    .reduce((sum, booking) => sum + (getValue ? (parseFloat(getValue(booking)) || 0) : 1), 0));
+  const trendValues = dailySeries(currentWeekDays);
+  const trendLabels = currentWeekDays.map((day) => new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short' }));
+  const thisWeekTotal = trendValues.reduce((sum, value) => sum + value, 0);
+  const previousWeekTotal = dailySeries(previousWeekDays).reduce((sum, value) => sum + value, 0);
+  const weekDelta = previousWeekTotal > 0
+    ? Math.round(((thisWeekTotal - previousWeekTotal) / previousWeekTotal) * 100)
+    : (thisWeekTotal > 0 ? 100 : 0);
+  const sparkSeries = {
+    bookings: trendValues,
+    tokens: dailySeries(currentWeekDays, (b) => b.tokenStatus === "Token Paid", (b) => b.tokenAmount),
+    confirmed: dailySeries(currentWeekDays, (b) => b.bookingStatus === "Confirmed"),
+    group: dailySeries(currentWeekDays, (b) => b.discountType && b.discountType.startsWith("Group offer")),
+  };
+  const recentBookings = [...overviewBookings]
+    .sort((a, b) => new Date(b.createdAt || b.bookingDate || 0) - new Date(a.createdAt || a.bookingDate || 0))
+    .slice(0, 3);
+  const heroFirstName = (user?.name || user?.email || "there").split(" ")[0];
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', minHeight: '100vh', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)' }}>
-        <p style={{ color: 'var(--dim)', fontFamily: 'Roboto, sans-serif' }}>
-          <i className="fa-solid fa-circle-notch fa-spin" style={{ marginRight: '8px', color: 'var(--ok)' }}></i>
-          Loading Master Booking Control Hub...
-        </p>
+      <div className="boot">
+        <div>
+          <div className="boot-spin"></div>
+          Loading Booking Hub...
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar" aria-label="Main navigation">
-        <div className="sidebar-brand">
-          <i className={`fa-solid ${adminMode ? "fa-crown" : "fa-user-gear"} logo-icon`}></i>
+    <div className="app">
+      <aside className="side" aria-label="Main navigation">
+        <div className="brand">
+          <span className="logo" aria-hidden="true">
+            <i className={`fa-solid ${adminMode ? 'fa-crown' : 'fa-utensils'}`}></i>
+          </span>
           <div>
-            <div className="sidebar-title">Booking Hub</div>
-            <div className="sidebar-sub">{adminMode ? "Admin · All users" : "Personal hub"}</div>
+            <strong>Booking Hub</strong>
+            <small>{adminMode ? 'Admin · all users' : 'Personal hub'}</small>
           </div>
         </div>
-        <nav className="sidebar-nav">
-          <div className="nav-label">Workspace</div>
-          <button className={`nav-item ${activeTab === "ALL" ? "on" : ""}`} onClick={() => { setActiveTab("ALL"); window.scrollTo({ top: 0, behavior: "smooth" }); }}><i className="fa-solid fa-table-columns"></i> Dashboard</button>
-          <button className="nav-item" onClick={() => goTo("bookings-table")}><i className="fa-solid fa-calendar-check"></i> All bookings</button>
-          <button className="nav-item" onClick={() => goTo("callback-tracker")}><i className="fa-solid fa-phone-volume"></i> Callbacks {callbackBookings.length > 0 && <span className="nav-count">{callbackBookings.length}</span>}</button>
-          <button className="nav-item" onClick={() => { setActiveTab("PAID"); goTo("bookings-table"); }}><i className="fa-solid fa-coins"></i> Token ledger</button>
-          <div className="nav-label">Account</div>
-          {adminMode && user?.role === "admin" && (
-            <button className="nav-item" onClick={openAccountManagement}><i className="fa-solid fa-users-gear"></i> Manage accounts</button>
-          )}
-          <button className="nav-item" onClick={toggleAdminView}><i className={`fa-solid ${adminMode ? "fa-user" : "fa-crown"}`}></i> {adminMode ? "Personal view" : "Admin view"}</button>
-          {user && (
-            <button className="nav-item" onClick={() => setShowAccountModal(true)}><i className="fa-solid fa-id-badge"></i> My account</button>
-          )}
-        </nav>
-        <div className="sidebar-foot">
-          <button className="nav-item" onClick={handleLogout}><i className="fa-solid fa-right-from-bracket"></i> Sign out</button>
-        </div>
+
+        <div className="grp">Workspace</div>
+        <button
+          type="button"
+          className={`nav ${activeTab === 'ALL' ? 'on' : ''}`}
+          onClick={() => { setActiveTab('ALL'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+        >
+          <i className="fa-solid fa-table-columns" aria-hidden="true"></i> Overview
+        </button>
+        <button type="button" className="nav" onClick={() => goTo('bookings-table')}>
+          <i className="fa-solid fa-calendar-check" aria-hidden="true"></i> All bookings
+        </button>
+        <button type="button" className="nav" onClick={() => goTo('callback-tracker')}>
+          <i className="fa-solid fa-phone-volume" aria-hidden="true"></i> Callbacks
+          {callbackBookings.length > 0 && <><span className="sp" /><span className="pill warn">{callbackBookings.length}</span></>}
+        </button>
+        <button type="button" className={`nav ${activeTab === 'PAID' ? 'on' : ''}`} onClick={() => { setActiveTab('PAID'); goTo('bookings-table'); }}>
+          <i className="fa-solid fa-coins" aria-hidden="true"></i> Token ledger
+        </button>
+
+        <div className="grp">Account</div>
+        {adminMode && user?.role === 'admin' && (
+          <button type="button" className="nav" onClick={openAccountManagement}>
+            <i className="fa-solid fa-users-gear" aria-hidden="true"></i> Manage accounts
+          </button>
+        )}
+        <button type="button" className="nav" onClick={toggleAdminView}>
+          <i className={`fa-solid ${adminMode ? 'fa-user' : 'fa-crown'}`} aria-hidden="true"></i> {adminMode ? 'Personal view' : 'Admin view'}
+        </button>
+        {user && (
+          <button type="button" className="nav" onClick={() => setShowAccountModal(true)}>
+            <i className="fa-solid fa-id-badge" aria-hidden="true"></i> My account
+          </button>
+        )}
+
+        <span className="sp" />
+        <button type="button" className="nav" onClick={handleLogout}>
+          <i className="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Sign out
+        </button>
       </aside>
 
-      <div className="shell-main">
-        <header className="topbar">
+      <div className="main">
+        <header className="top">
           <div>
-            <h1 className="page-title">Dashboard Overview</h1>
-            <p className="page-sub">{getTimeGreeting()}, <strong>{user?.name || user?.email}</strong>. {adminMode ? "Super admin access: viewing all bookings across the system." : "Your personal booking and token dashboard."}</p>
+            <h1>Dashboard overview</h1>
+            <p>{adminMode ? 'All bookings across the system' : 'Your personal bookings and token ledger'}</p>
           </div>
-          <div className="topbar-actions">
-            <span className="digital-clock" aria-live="off">{currentTime.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
-            <button onClick={exportToExcel} className="btn btn-excel"><i className="fa-solid fa-file-excel"></i> Export (.xlsx)</button>
-            <button onClick={openAddModal} className="btn btn-primary"><i className="fa-solid fa-plus"></i> New booking</button>
-            {user && <button className="user-chip" onClick={() => setShowAccountModal(true)} aria-label="Open account profile">{user.name ? user.name[0].toUpperCase() : "U"}</button>}
-          </div>
-        </header>
-        <div className="crm-container">
-
-      {/* Metrics Dashboard */}
-      <section className="metrics-grid">
-        <div className="metric-card card-gradient-1" onClick={() => setActiveTab("ALL")} style={{ cursor: 'pointer' }}>
-          <div className="metric-header">
-            <span className="metric-title">{adminMode ? "All System Bookings" : "My Total Bookings"}</span>
-            <div className="metric-icon"><i className="fa-solid fa-folder-open"></i></div>
-          </div>
-          <div className="metric-body">
-            <h2 className="metric-value">{bookings.length} <span className="unit">Bookings</span></h2>
-            <div className="metric-subtext">{adminMode ? "Aggregate Across All Users" : "Personal Saved Ledger Records"}</div>
-          </div>
-        </div>
-
-        <div className="metric-card card-gradient-2" onClick={() => setActiveTab("PAID")} style={{ cursor: 'pointer' }}>
-          <div className="metric-header">
-            <span className="metric-title">{adminMode ? "System Token Ledger" : "My Token Collected"}</span>
-            <div className="metric-icon"><i className="fa-solid fa-coins"></i></div>
-          </div>
-          <div className="metric-body">
-            <h2 className="metric-value">{formatINR(tokenPaidAmt)}</h2>
-            <div className="metric-subtext">
-              <span className="text-success"><i className="fa-solid fa-check"></i> {tokenPaidCount} Paid</span> &bull; <span className="text-danger">{tokenUnpaidCount} Unpaid</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="metric-card card-gradient-3" onClick={() => setActiveTab("CONFIRMED")} style={{ cursor: 'pointer' }}>
-          <div className="metric-header">
-            <span className="metric-title">Confirmations</span>
-            <div className="metric-icon"><i className="fa-solid fa-circle-check"></i></div>
-          </div>
-          <div className="metric-body">
-            <h2 className="metric-value">{confirmedCount} <span className="unit">Confirmed</span></h2>
-            <div className="metric-subtext">Pending Review: <strong>{pendingCount}</strong></div>
-          </div>
-        </div>
-
-        <div className="metric-card card-gradient-4" onClick={() => setActiveTab("GROUP")} style={{ cursor: 'pointer' }}>
-          <div className="metric-header">
-            <span className="metric-title">Group Offers</span>
-            <div className="metric-icon"><i className="fa-solid fa-users"></i></div>
-          </div>
-          <div className="metric-body">
-            <h2 className="metric-value">{groupOfferCount}</h2>
-            <div className="metric-subtext">Group Offers (4, 6, 8) Claimed</div>
-          </div>
-        </div>
-      </section>
-
-      {/* Insights */}
-      <section className="insights-grid" aria-label="Insights">
-        <div className="insight-card">
-          <h2 className="insight-title">Bookings by status</h2>
-          <div className="bar-list">
-            {statusBars.map((x) => (
-              <div className="bar-row" key={x.label}>
-                <span className="bar-label">{x.label}</span>
-                <div className="bar-track"><div className="bar-fill" style={{ width: `${(x.value / barMax) * 100}%`, background: x.color }}></div></div>
-                <strong className="bar-value">{x.value}</strong>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="insight-card ring-card">
-          <h2 className="insight-title">Token collection</h2>
-          <div className="ring-wrap">
-            <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label={`${tokenPaidCount} of ${tokenTotal} tokens paid`}>
-              <circle cx="75" cy="75" r="60" fill="none" stroke="var(--bad-bg)" strokeWidth="14" />
-              <circle cx="75" cy="75" r="60" fill="none" stroke="var(--ok)" strokeWidth="14" strokeLinecap="round" strokeDasharray={`${(tokenPct / 100) * ringLen} ${ringLen}`} transform="rotate(-90 75 75)" />
-            </svg>
-            <div className="ring-center"><strong>{tokenPct}%</strong><span>paid</span></div>
-          </div>
-          <div className="text-muted">{tokenPaidCount} paid · {tokenUnpaidCount} unpaid of {tokenTotal} tokens</div>
-        </div>
-      </section>
-
-      {/* Filter Pills */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <span style={{ fontSize: '0.82rem', fontWeight: '600', color: 'var(--dim)', marginRight: '6px' }}>
-          <i className="fa-solid fa-filter"></i> Quick Filter:
-        </span>
-        <button className={`tab ${activeTab === "ALL" ? "active" : ""}`} aria-pressed={activeTab === "ALL"} onClick={() => setActiveTab("ALL")}>
-          All Bookings ({bookings.length})
-        </button>
-        <button className={`tab ${activeTab === "POTENTIAL" ? "active" : ""}`} aria-pressed={activeTab === "POTENTIAL"} onClick={() => setActiveTab("POTENTIAL")}>
-          Potential / Callbacks ({bookings.filter(b => b.bookingType === "potential").length})
-        </button>
-        <button className={`tab ${activeTab === "PAID" ? "active" : ""}`} aria-pressed={activeTab === "PAID"} onClick={() => setActiveTab("PAID")}>
-          <i className="fa-solid fa-circle-check" style={{ color: 'var(--ok)' }}></i> Token Paid ({tokenPaidCount})
-        </button>
-        <button className={`tab ${activeTab === "UNPAID" ? "active" : ""}`} aria-pressed={activeTab === "UNPAID"} onClick={() => setActiveTab("UNPAID")}>
-          <i className="fa-solid fa-circle-xmark" style={{ color: 'var(--bad)' }}></i> Token Unpaid ({tokenUnpaidCount})
-        </button>
-        <button className={`tab ${activeTab === "NOT_TAKEN" ? "active" : ""}`} aria-pressed={activeTab === "NOT_TAKEN"} onClick={() => setActiveTab("NOT_TAKEN")}>
-          Token Not Taken ({tokenNotTakenCount})
-        </button>
-        <button className={`tab ${activeTab === "SETTLED" ? "active" : ""}`} aria-pressed={activeTab === "SETTLED"} onClick={() => setActiveTab("SETTLED")}>
-          Settled ({settledCount})
-        </button>
-        <button className={`tab ${activeTab === "CONFIRMED" ? "active" : ""}`} aria-pressed={activeTab === "CONFIRMED"} onClick={() => setActiveTab("CONFIRMED")}>
-          Confirmed ({confirmedCount})
-        </button>
-        <button className={`tab ${activeTab === "PENDING" ? "active" : ""}`} aria-pressed={activeTab === "PENDING"} onClick={() => setActiveTab("PENDING")}>
-          Pending ({pendingCount})
-        </button>
-        <button className={`tab ${activeTab === "GROUP" ? "active" : ""}`} aria-pressed={activeTab === "GROUP"} onClick={() => setActiveTab("GROUP")}>
-          Group Offers ({groupOfferCount})
-        </button>
-      </div>
-
-      {/* Search & Toolbar */}
-      <section className="toolbar-card">
-        <div className="search-box">
-          <i className="fa-solid fa-magnifying-glass search-icon"></i>
-          <input
-            type="text"
-            placeholder={adminMode ? "Search all users by Phone, Booking ID, Details, or User Email..." : "Search my bookings by Phone, Booking ID, or Details..."}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-
-        <div className="filters-group">
-          <label htmlFor="bookingDateFilter" className="sr-only">Show bookings for date</label>
-          <input id="bookingDateFilter" className="form-select" type="date" value={selectedDate === "ALL" ? "" : selectedDate} onChange={(e) => setSelectedDate(e.target.value || "ALL")} aria-label="Show bookings for date" />
-          <button className={`btn btn-sm ${selectedDate === "ALL" ? "btn-primary" : "btn-secondary"}`} onClick={() => setSelectedDate("ALL")}>All Dates</button>
-          <button className="btn btn-secondary btn-sm" onClick={() => { setSelectedDate(new Date().toISOString().split("T")[0]); setSelectedMonth("ALL"); }}>Today</button>
-          <label htmlFor="bookingMonthFilter" className="sr-only">Show bookings for month</label>
-          <input id="bookingMonthFilter" className="form-select" type="month" value={selectedMonth === "ALL" ? "" : selectedMonth} onChange={(e) => { setSelectedMonth(e.target.value || "ALL"); setSelectedDate("ALL"); }} aria-label="Show bookings for month" />
-          <button className={`btn btn-sm ${selectedMonth === "ALL" ? "btn-secondary" : "btn-primary"}`} onClick={() => setSelectedMonth(new Date().toISOString().slice(0, 7))}>This Month</button>
-          <span className="digital-clock" aria-live="polite">{currentTime.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
-          <select className="form-select" value={discountTypeFilter} onChange={(e) => setDiscountTypeFilter(e.target.value)}>
-            <option value="ALL">All Discounts</option>
-            <option value="NUMERICAL">Presets (50 to 200)</option>
-            <option value="GROUP">Group Offers (4, 6, 8)</option>
-  <option value="Big Buffet">Big Buffet</option>
-            <option value="50">50</option>
-            <option value="60">60</option>
-            <option value="75">75</option>
-            <option value="85">85</option>
-            <option value="100">100</option>
-            <option value="115">115</option>
-            <option value="125">125</option>
-            <option value="150">150</option>
-            <option value="175">175</option>
-            <option value="200">200</option>
-            <option value="Group offer for 4">Group offer for 4</option>
-            <option value="Group offer for 6">Group offer for 6</option>
-            <option value="Group offer for 8">Group offer for 8</option>
-            <option value="None">No Discount (0)</option>
-          </select>
-
-          <button className="btn btn-secondary btn-sm" onClick={() => { setSearch(""); setActiveTab("ALL"); setDiscountTypeFilter("ALL"); setSelectedDate(new Date().toISOString().split("T")[0]); setSelectedMonth("ALL"); }}>
-            <i className="fa-solid fa-filter-circle-xmark"></i> Clear Filters
+          <span className="sp" />
+          <span className="clock" aria-live="off">
+            {currentTime.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+          </span>
+          <button type="button" className="btn" onClick={exportToExcel}>
+            <i className="fa-solid fa-file-excel" aria-hidden="true"></i> Export
           </button>
-        </div>
-      </section>
+          <ThemePanel />
+          <button type="button" className="btn p" onClick={openAddModal}>
+            <i className="fa-solid fa-plus" aria-hidden="true"></i> New booking
+          </button>
+          {user && (
+            <button type="button" className="av" onClick={() => setShowAccountModal(true)} aria-label="Open account profile">
+              {user.name ? user.name[0].toUpperCase() : 'U'}
+            </button>
+          )}
+        </header>
 
-      {/* Callback tracker */}
-      <section id="callback-tracker" className="callback-tracker" aria-labelledby="callback-tracker-title">
-        <div className="callback-tracker-header">
-          <div>
-            <span className="section-kicker"><i className="fa-solid fa-phone-volume"></i> Follow-up queue</span>
-            <h2 id="callback-tracker-title">Callback Tracker</h2>
-            <p>Potential bookings marked for a follow-up call.</p>
-          </div>
-          <strong>{callbackBookings.length} reminder{callbackBookings.length === 1 ? "" : "s"}</strong>
-        </div>
-        {callbackBookings.length === 0 ? (
-          <div className="callback-empty"><i className="fa-solid fa-circle-check"></i> No callback reminders are waiting.</div>
-        ) : (
-          <div className="callback-list">
-            {callbackBookings.map((b) => {
-              const callbackTimestamp = b.callbackDate ? new Date(`${b.callbackDate}T${b.callbackTime || "00:00"}`) : null;
-              const isDue = callbackTimestamp && callbackTimestamp <= new Date();
-              return (
-                <article className={`callback-item ${isDue ? "callback-due" : ""}`} key={`callback-${b.id}`}>
-                  <div className="callback-item-main">
-                    <strong>{b.name || b.customerName || "Potential customer"}</strong>
-                    <span>{b.phone || "No phone number"} · Booking {b.bookingDate || "date not set"}</span>
-                    {b.notes && <small>{b.notes}</small>}
+        <main className="page">
+          <section className="hero" aria-labelledby="hero-title">
+            <div>
+              <span className="pill"><i className="fa-solid fa-circle-check" aria-hidden="true"></i> Booking Hub</span>
+              <h2 id="hero-title">{getTimeGreeting()}, {heroFirstName}</h2>
+              <p>
+                {overviewBookings.length} bookings &middot; {overviewConfirmedCount} confirmed &middot; {overviewPaidCount} token{overviewPaidCount === 1 ? '' : 's'} paid
+              </p>
+              <div className="hero-actions">
+                <button type="button" className="btn p" onClick={openAddModal}>
+                  <i className="fa-solid fa-plus" aria-hidden="true"></i> New booking
+                </button>
+                <button type="button" className="btn" onClick={() => goTo('bookings-table')}>View bookings</button>
+              </div>
+            </div>
+            <HeroArt />
+          </section>
+
+          <section className="stats" aria-label="Key metrics">
+            <button type="button" className="card stat" onClick={() => { setActiveTab('ALL'); goTo('bookings-table'); }}>
+              <span className="lbl">
+                {adminMode ? 'System bookings' : 'My bookings'}
+                <span className="ic" aria-hidden="true"><i className="fa-solid fa-folder-open"></i></span>
+              </span>
+              <b>{overviewBookings.length}<small>total</small></b>
+              <span className="sub">{adminMode ? 'Aggregate across all users' : 'Personal saved records'}</span>
+              <Sparkline values={sparkSeries.bookings} />
+            </button>
+
+            <button type="button" className="card stat tone-ok" onClick={() => { setActiveTab('PAID'); goTo('bookings-table'); }}>
+              <span className="lbl">
+                {adminMode ? 'Token ledger' : 'Token collected'}
+                <span className="ic" aria-hidden="true"><i className="fa-solid fa-coins"></i></span>
+              </span>
+              <b>{formatINR(overviewPaidAmt)}</b>
+              <span className="sub">
+                <span className="ok">{overviewPaidCount} paid</span> &middot; <span className="bad">{overviewUnpaidCount} unpaid</span>
+              </span>
+              <Sparkline values={sparkSeries.tokens} />
+            </button>
+
+            <button type="button" className="card stat tone-info" onClick={() => { setActiveTab('CONFIRMED'); goTo('bookings-table'); }}>
+              <span className="lbl">
+                Confirmations
+                <span className="ic" aria-hidden="true"><i className="fa-solid fa-circle-check"></i></span>
+              </span>
+              <b>{overviewConfirmedCount}<small>confirmed</small></b>
+              <span className="sub">Pending review: <strong>{overviewPendingCount}</strong></span>
+              <Sparkline values={sparkSeries.confirmed} />
+            </button>
+
+            <button type="button" className="card stat tone-warn" onClick={() => { setActiveTab('GROUP'); goTo('bookings-table'); }}>
+              <span className="lbl">
+                Group offers
+                <span className="ic" aria-hidden="true"><i className="fa-solid fa-users"></i></span>
+              </span>
+              <b>{overviewGroupCount}<small>claimed</small></b>
+              <span className="sub">Offers for parties of 4, 6 and 8</span>
+              <Sparkline values={sparkSeries.group} />
+            </button>
+          </section>
+
+          <section className="two" aria-label="Performance overview">
+            <div className="card">
+              <div className="card-head">
+                <div>
+                  <h2>Bookings this week</h2>
+                  <p>New records logged over the last seven days</p>
+                </div>
+                <span className={`pill ${weekDelta < 0 ? 'bad' : 'ok'}`}>
+                  {weekDelta > 0 ? '+' : ''}{weekDelta}% vs last week
+                </span>
+              </div>
+              <TrendChart labels={trendLabels} values={trendValues} />
+            </div>
+
+            <div className="card">
+              <div className="card-head">
+                <div>
+                  <h2>Token collection</h2>
+                  <p>Paid vs unpaid tokens</p>
+                </div>
+              </div>
+              <div
+                className="ring"
+                role="img"
+                aria-label={`${overviewTokenPct}% of tokens paid`}
+                style={{ background: `conic-gradient(var(--ok) 0 ${overviewTokenPct}%, var(--surface-2) 0)` }}
+              >
+                <div>{overviewTokenPct}%<small>paid</small></div>
+              </div>
+              <p className="ring-note">{overviewPaidCount} paid &middot; {overviewUnpaidCount} unpaid of {overviewTokenTotal} tokens</p>
+            </div>
+          </section>
+
+          <section className="two" aria-label="Booking breakdown">
+            <div className="card">
+              <div className="card-head">
+                <div>
+                  <h2>Bookings by status</h2>
+                  <p>Distribution across all records</p>
+                </div>
+              </div>
+              {overviewStatusBars.map((item) => (
+                <div className="bar" key={item.label}>
+                  <span>{item.label}</span>
+                  <div className="track">
+                    <div className="fill" style={{ width: `${(item.value / overviewBarMax) * 100}%`, background: item.color }}></div>
                   </div>
-                  <div className="callback-item-meta">
-                    <span><i className="fa-solid fa-calendar-day"></i> {isDue ? "Due now" : `Call on ${b.callbackDate || "soon"}${b.callbackTime ? ` at ${b.callbackTime}` : ""}`}</span>
-                    <div className="callback-actions">
-                      {b.phone && <a className="btn btn-secondary btn-sm" href={`tel:${b.phone}`}><i className="fa-solid fa-phone"></i> Call</a>}
-                      <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(b)}><i className="fa-solid fa-pen"></i> Open</button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                  <b>{item.value}</b>
+                </div>
+              ))}
+            </div>
 
-      {/* Table */}
-      <main id="bookings-table" className="table-container-card">
-        <div className="table-header-bar">
-          <div style={{ fontSize: '0.85rem' }}>
-            Showing <strong>{filteredBookings.length}</strong> of <strong>{bookings.length}</strong> {adminMode ? "master system" : "personal"} rows
-          </div>
-          <div>
-            <select className="form-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-              <option value="dateDesc">Booking Date (Newest)</option>
-              <option value="dateAsc">Booking Date (Oldest)</option>
-            </select>
-          </div>
-        </div>
-
-        <div style={{ overflowX: 'auto' }}>
-          <table className="crm-table">
-            <thead>
-              <tr>
-                <th>ID / Phone Number</th>
-                <th>Date & Details</th>
-                <th>Discount Applied</th>
-                <th>Token Paid Status</th>
-                <th>Booking Status</th>
-                {adminMode && <th>User Creator</th>}
-                <th style={{ textAlign: 'center' }}>Quick Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredBookings.length === 0 ? (
-                <tr>
-                  <td colSpan={adminMode ? 7 : 6} style={{ textAlign: 'center', padding: '50px 20px', color: 'var(--dim)' }}>
-                    <i className="fa-solid fa-clipboard-user" style={{ fontSize: '3rem', color: 'var(--ok)', marginBottom: '12px', display: 'block' }}></i>
-                    <h3>No Records Found</h3>
-                    <p style={{ marginTop: '4px', fontSize: '0.88rem' }}>No booking entries match your filter. Click <strong>"+ New Booking"</strong> to log a record!</p>
-                    <button onClick={openAddModal} className="btn btn-primary btn-sm" style={{ marginTop: '16px' }}>
-                      <i className="fa-solid fa-plus"></i> Add Booking Entry
-                    </button>
-                  </td>
-                </tr>
+            <div className="card">
+              <div className="card-head">
+                <div>
+                  <h2>Recent recordings</h2>
+                  <p>Newest entries in this view</p>
+                </div>
+                <button type="button" className="btn sm" onClick={() => goTo('bookings-table')}>View all</button>
+              </div>
+              {recentBookings.length === 0 ? (
+                <p className="muted">No bookings recorded yet. Create your first booking to see it here.</p>
               ) : (
-                filteredBookings.map((b) => (
-                  <tr key={b.id}>
-                    <td>
-                      <div>
-                        {b.customId && <span className="booking-id-badge">{b.customId}</span>}
-          <div style={{ fontWeight: '600' }}>
-            <i className="fa-solid fa-phone" style={{ marginRight: '6px', color: 'var(--ok)' }}></i> {b.phone}
-          </div>
-          {b.callbackReminder && <span className="callback-reminder"><i className="fa-solid fa-bell"></i> Call back {b.callbackDate || "soon"}</span>}
-                      </div>
-                    </td>
-                    <td>
-                      <div>
-                        <strong>{b.bookingDate}</strong>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--dim)' }}>{b.bookingDetails}</div>
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`discount-badge ${b.discountType?.startsWith("Group") ? "group-badge" : (b.discountType === "None" ? "none-badge" : "")}`}>
-                        {getDiscountDisplay(b.discountType)}
-                      </span>
-                    </td>
-                    <td>
-  <span className={`badge-status ${b.tokenStatus === "Token Paid" ? "token-paid" : (b.tokenStatus === "Token Not Paid" ? "token-unpaid" : (b.tokenStatus === "Token Not Taken" ? "token-not-taken" : "token-settled"))}`} onClick={() => toggleTokenStatus(b)} title="Click to cycle Token Status">
-  <i className={`fa-solid ${b.tokenStatus === "Token Paid" ? "fa-circle-check" : (b.tokenStatus === "Settled" ? "fa-circle-check" : "fa-circle-xmark")}`}></i>
-  {b.tokenStatus === "Token Paid" ? `Token Paid (${formatINR(b.tokenAmount)})` : b.tokenStatus}
-  </span>
-                    </td>
-                    <td>
-                      <span className={`badge-status ${b.bookingStatus === "Confirmed" ? "status-confirmed" : (b.bookingStatus === "Pending" ? "status-pending" : ((b.bookingStatus === "Cancelled" || b.bookingStatus === "Not Confirmed") ? "status-not-confirmed" : (b.bookingStatus === "Settled" ? "token-settled" : "status-rescheduled")))}`} onClick={() => cycleBookingStatus(b)} title="Click to cycle status">
-                        {b.bookingStatus}
-                      </span>
-                    </td>
-                    {adminMode && (
-                      <td>
-                        <div style={{ fontSize: '0.78rem' }}>
-                          <strong>{b.creatorName || 'User'}</strong>
-                          <div style={{ color: 'var(--dim)' }}>{b.creatorEmail || 'Private'}</div>
-                        </div>
-                      </td>
-                    )}
-                    <td style={{ textAlign: 'center' }}>
-                      <div className="action-btn-group">
-                        <button className="action-btn" onClick={() => openEditModal(b)} title="Edit Record">
-                          <i className="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button className="action-btn" onClick={() => handleDelete(b)} title="Delete Record" style={{ color: 'var(--bad)' }}>
-                          <i className="fa-solid fa-trash-can"></i>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                recentBookings.map((booking, index) => (
+                  <div className="cbi" key={booking.id || `${booking.phone}-${index}`}>
+                    <span className="ph" aria-hidden="true"><DishArt variant={['bowl', 'skew', 'cake'][index % 3]} /></span>
+                    <div className="cbi-main">
+                      <strong>{booking.customId || booking.phone || 'Booking'}</strong>
+                      <span className="sub">{booking.bookingDetails || 'No details'} &middot; {booking.bookingDate || 'Date not set'}</span>
+                    </div>
+                    <span className="sp" />
+                    <span className={`pill ${statusTone(booking.bookingStatus)}`}>{booking.bookingStatus || 'Pending'}</span>
+                  </div>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
-      </main>
+            </div>
+          </section>
 
-      {/* Booking Form Modal */}
-      {showModal && (
-        <div className="modal-overlay">
-          <div className="modal-card">
-            <div className="modal-header">
-              <h2><i className="fa-solid fa-calendar-plus modal-title-icon"></i> {editingBooking ? "Edit Booking Entry" : "New Booking Entry"}</h2>
-              <button className="btn-close" aria-label="Close" onClick={() => setShowModal(false)}>&times;</button>
+          <section className="chips" aria-label="Quick filters">
+            <span className="sub" id="quick-filter-label"><i className="fa-solid fa-filter" aria-hidden="true"></i> Quick filter</span>
+            <button type="button" className={`chip ${activeTab === 'ALL' ? 'on' : ''}`} aria-pressed={activeTab === 'ALL'} onClick={() => setActiveTab('ALL')}>
+              All<small>{bookings.length}</small>
+            </button>
+            <button type="button" className={`chip ${activeTab === 'POTENTIAL' ? 'on' : ''}`} aria-pressed={activeTab === 'POTENTIAL'} onClick={() => setActiveTab('POTENTIAL')}>
+              Potential<small>{bookings.filter((b) => b.bookingType === 'potential').length}</small>
+            </button>
+            <button type="button" className={`chip ${activeTab === 'PAID' ? 'on' : ''}`} aria-pressed={activeTab === 'PAID'} onClick={() => setActiveTab('PAID')}>
+              Token paid<small>{tokenPaidCount}</small>
+            </button>
+            <button type="button" className={`chip ${activeTab === 'UNPAID' ? 'on' : ''}`} aria-pressed={activeTab === 'UNPAID'} onClick={() => setActiveTab('UNPAID')}>
+              Token unpaid<small>{tokenUnpaidCount}</small>
+            </button>
+            <button type="button" className={`chip ${activeTab === 'NOT_TAKEN' ? 'on' : ''}`} aria-pressed={activeTab === 'NOT_TAKEN'} onClick={() => setActiveTab('NOT_TAKEN')}>
+              Not taken<small>{tokenNotTakenCount}</small>
+            </button>
+            <button type="button" className={`chip ${activeTab === 'SETTLED' ? 'on' : ''}`} aria-pressed={activeTab === 'SETTLED'} onClick={() => setActiveTab('SETTLED')}>
+              Settled<small>{settledCount}</small>
+            </button>
+            <button type="button" className={`chip ${activeTab === 'CONFIRMED' ? 'on' : ''}`} aria-pressed={activeTab === 'CONFIRMED'} onClick={() => setActiveTab('CONFIRMED')}>
+              Confirmed<small>{confirmedCount}</small>
+            </button>
+            <button type="button" className={`chip ${activeTab === 'PENDING' ? 'on' : ''}`} aria-pressed={activeTab === 'PENDING'} onClick={() => setActiveTab('PENDING')}>
+              Pending<small>{pendingCount}</small>
+            </button>
+            <button type="button" className={`chip ${activeTab === 'GROUP' ? 'on' : ''}`} aria-pressed={activeTab === 'GROUP'} onClick={() => setActiveTab('GROUP')}>
+              Group offers<small>{groupOfferCount}</small>
+            </button>
+          </section>
+
+          <section className="card toolbar" aria-label="Search and filters">
+            <div className="search">
+              <i className="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+              <label htmlFor="bookingSearch" className="sr-only">Search bookings</label>
+              <input
+                id="bookingSearch"
+                className="in"
+                type="text"
+                placeholder={adminMode ? 'Search all users by phone, ID, details or email' : 'Search by phone, booking ID or details'}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
 
-            <form onSubmit={handleFormSubmit} className="modal-form">
+            <div className="field">
+              <label htmlFor="bookingDateFilter">Date</label>
+              <input
+                id="bookingDateFilter"
+                type="date"
+                value={selectedDate === 'ALL' ? '' : selectedDate}
+                onChange={(e) => { setSelectedDate(e.target.value || 'ALL'); setSelectedMonth('ALL'); }}
+              />
+            </div>
+            <button type="button" className={`btn sm ${selectedDate === 'ALL' ? 'on' : ''}`} onClick={() => setSelectedDate('ALL')}>Any date</button>
+            <button type="button" className="btn sm" onClick={() => { setSelectedDate(todayKey); setSelectedMonth('ALL'); }}>Today</button>
+
+            <div className="field">
+              <label htmlFor="bookingMonthFilter">Month</label>
+              <input
+                id="bookingMonthFilter"
+                type="month"
+                value={selectedMonth === 'ALL' ? '' : selectedMonth}
+                onChange={(e) => { setSelectedMonth(e.target.value || 'ALL'); setSelectedDate('ALL'); }}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="discountFilter">Discount</label>
+              <select id="discountFilter" value={discountTypeFilter} onChange={(e) => setDiscountTypeFilter(e.target.value)}>
+                <option value="ALL">All discounts</option>
+                <option value="NUMERICAL">Presets (50 to 200)</option>
+                <option value="GROUP">Group offers (4, 6, 8)</option>
+                <option value="Big Buffet">Big Buffet</option>
+                <option value="50">50</option>
+                <option value="60">60</option>
+                <option value="75">75</option>
+                <option value="85">85</option>
+                <option value="100">100</option>
+                <option value="115">115</option>
+                <option value="125">125</option>
+                <option value="150">150</option>
+                <option value="175">175</option>
+                <option value="200">200</option>
+                <option value="Group offer for 4">Group offer for 4</option>
+                <option value="Group offer for 6">Group offer for 6</option>
+                <option value="Group offer for 8">Group offer for 8</option>
+                <option value="None">No discount (0)</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => { setSearch(''); setActiveTab('ALL'); setDiscountTypeFilter('ALL'); setSelectedDate(todayKey); setSelectedMonth('ALL'); }}
+            >
+              <i className="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Clear
+            </button>
+          </section>
+
+          <section id="callback-tracker" className="card" aria-labelledby="callback-tracker-title">
+            <div className="callback-head">
+              <div>
+                <span className="callback-count"><i className="fa-solid fa-phone-volume" aria-hidden="true"></i> Follow-up queue</span>
+                <h2 id="callback-tracker-title">Callback tracker</h2>
+                <p>Potential bookings marked for a follow-up call.</p>
+              </div>
+              <span className={`pill ${callbackBookings.length ? 'warn' : ''}`}>
+                {callbackBookings.length} reminder{callbackBookings.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            {callbackBookings.length === 0 ? (
+              <p className="muted">
+                <i className="fa-solid fa-circle-check" aria-hidden="true" style={{ color: 'var(--ok)', marginRight: 8 }}></i>
+                No callback reminders are waiting.
+              </p>
+            ) : (
+              callbackBookings.map((booking) => {
+                const callbackName = booking.name || booking.customerName || booking.phone || 'Potential customer';
+                const callbackTimestamp = booking.callbackDate ? new Date(`${booking.callbackDate}T${booking.callbackTime || '00:00'}`) : null;
+                const isDue = callbackTimestamp && callbackTimestamp <= new Date();
+                return (
+                  <div className="cbi" key={`callback-${booking.id}`}>
+                    <span className="ga" aria-hidden="true">{callbackName.replace(/[^A-Za-z0-9]/g, '').charAt(0).toUpperCase()}</span>
+                    <div className="cbi-main">
+                      <strong>{callbackName}</strong>
+                      <span className="sub">
+                        {booking.phone && callbackName !== booking.phone ? `${booking.phone} · ` : ''}Booking {booking.bookingDate || 'date not set'}
+                      </span>
+                      {booking.notes && <span className="sub">{booking.notes}</span>}
+                    </div>
+                    <span className="sp" />
+                    <span className={`pill ${isDue ? 'bad' : 'info'}`}>
+                      <i className="fa-solid fa-calendar-day" aria-hidden="true"></i>
+                      {isDue ? 'Due now' : `${booking.callbackDate || 'soon'}${booking.callbackTime ? ` at ${booking.callbackTime}` : ''}`}
+                    </span>
+                    <div className="cbi-actions">
+                      {booking.phone && (
+                        <a className="btn sm" href={`tel:${booking.phone}`}>
+                          <i className="fa-solid fa-phone" aria-hidden="true"></i> Call
+                        </a>
+                      )}
+                      <button type="button" className="btn sm" onClick={() => openEditModal(booking)}>
+                        <i className="fa-solid fa-pen" aria-hidden="true"></i> Open
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </section>
+
+          <section id="bookings-table" className="card table-card" aria-label="Bookings">
+            <div className="table-head">
+              <span className="sub">
+                Showing <strong>{filteredBookings.length}</strong> of <strong>{bookings.length}</strong> {adminMode ? 'system' : 'personal'} rows
+              </span>
+              <div className="field">
+                <label htmlFor="sortBy">Sort</label>
+                <select id="sortBy" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                  <option value="dateDesc">Newest first</option>
+                  <option value="dateAsc">Oldest first</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="tw">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">ID / Phone</th>
+                    <th scope="col">Date &amp; details</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">Token</th>
+                    <th scope="col">Status</th>
+                    {adminMode && <th scope="col">Creator</th>}
+                    <th scope="col" style={{ textAlign: 'center' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredBookings.length === 0 ? (
+                    <tr>
+                      <td colSpan={adminMode ? 7 : 6}>
+                        <div className="empty">
+                          <i className="fa-solid fa-clipboard-user" aria-hidden="true"></i>
+                          <h3>No records found</h3>
+                          <p>No booking entries match this filter yet.</p>
+                          <button type="button" className="btn p sm" onClick={openAddModal}>
+                            <i className="fa-solid fa-plus" aria-hidden="true"></i> Add booking
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredBookings.map((b) => (
+                      <tr key={b.id}>
+                        <td>
+                          <div>
+                            {b.customId && <span className="pill">{b.customId}</span>}
+                            <div className="nowrap" style={{ fontWeight: 600, marginTop: 4 }}>
+                              <i className="fa-solid fa-phone" aria-hidden="true" style={{ marginRight: 6, color: 'var(--ok)' }}></i>
+                              {b.phone}
+                            </div>
+                            {b.callbackReminder && (
+                              <span className="remind">
+                                <i className="fa-solid fa-bell" aria-hidden="true"></i> Call back {b.callbackDate || 'soon'}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <strong>{b.bookingDate}</strong>
+                          <div className="sub">{b.bookingDetails}</div>
+                        </td>
+                        <td>
+                          <span className={`pill ${b.discountType?.startsWith('Group') ? 'info' : (b.discountType && b.discountType !== 'None' ? 'warn' : '')}`}>
+                            {getDiscountDisplay(b.discountType)}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`pill ${tokenTone(b.tokenStatus)}`}
+                            onClick={() => toggleTokenStatus(b)}
+                            title="Click to cycle token status"
+                          >
+                            <i className={`fa-solid ${b.tokenStatus === 'Token Not Paid' || b.tokenStatus === 'Token Not Taken' ? 'fa-circle-xmark' : 'fa-circle-check'}`} aria-hidden="true"></i>
+                            {b.tokenStatus === 'Token Paid' ? `Token Paid (${formatINR(b.tokenAmount)})` : b.tokenStatus}
+                          </button>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`pill ${statusTone(b.bookingStatus)}`}
+                            onClick={() => cycleBookingStatus(b)}
+                            title="Click to cycle booking status"
+                          >
+                            {b.bookingStatus}
+                          </button>
+                        </td>
+                        {adminMode && (
+                          <td>
+                            <strong>{b.creatorName || 'User'}</strong>
+                            <div className="sub">{b.creatorEmail || 'Private'}</div>
+                          </td>
+                        )}
+                        <td>
+                          <div className="row-actions">
+                            <button
+                              type="button"
+                              className="ico-btn"
+                              onClick={() => openEditModal(b)}
+                              aria-label={`Edit booking ${b.customId || b.phone}`}
+                            >
+                              <i className="fa-solid fa-pen" aria-hidden="true"></i>
+                            </button>
+                            <button
+                              type="button"
+                              className="ico-btn danger"
+                              onClick={() => handleDelete(b)}
+                              aria-label={`Delete booking ${b.customId || b.phone}`}
+                            >
+                              <i className="fa-solid fa-trash-can" aria-hidden="true"></i>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      {showModal && (
+        <div
+          className="modal-overlay"
+          onClick={(event) => { if (event.target === event.currentTarget) setShowModal(false); }}
+        >
+          <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="booking-modal-title">
+            <div className="modal-head">
+              <h2 id="booking-modal-title">
+                <i className={`fa-solid ${editingBooking ? 'fa-pen' : 'fa-calendar-plus'}`} aria-hidden="true"></i>
+                {editingBooking ? 'Edit booking' : 'New booking'}
+              </h2>
+              <button type="button" className="x-btn" onClick={() => setShowModal(false)} aria-label="Close booking form">
+                <i className="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <form onSubmit={handleFormSubmit}>
               <div className="modal-body">
-                <div className="form-grid">
-                  <h3 className="form-section full-width">General information</h3>
+                <div className="grid">
+                  <h3 className="form-section">General information</h3>
 
-                  <div className="form-group">
-                    <label htmlFor="customId">Booking ID / Ref #</label>
-                    <input id="customId" type="text" placeholder="Auto-generated if empty" value={customId} onChange={(e) => setCustomId(e.target.value)} />
-                    <span className="field-hint">Optional. Leave empty to generate one.</span>
+                  <div className="field">
+                    <label htmlFor="customId">Ref #</label>
+                    <input id="customId" type="text" placeholder="Auto-generated" value={customId} onChange={(e) => setCustomId(e.target.value)} />
                   </div>
 
-                  <div className="form-group">
-                    <label htmlFor="phone">Phone Number <span className="req">*</span></label>
-                    <input id="phone" type="tel" required placeholder="e.g. +91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  <div className="field">
+                    <label htmlFor="phone">Phone <span className="req" aria-hidden="true">*</span></label>
+                    <input id="phone" type="tel" required placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
                   </div>
 
-                  <div className="form-group">
-                    <label htmlFor="bookingDate">Booking Date <span className="req">*</span></label>
+                  <div className="field">
+                    <label htmlFor="bookingDate">Date <span className="req" aria-hidden="true">*</span></label>
                     <input id="bookingDate" type="date" required value={bookingDate} onChange={(e) => setBookingDate(e.target.value)} />
                   </div>
 
-                  <div className="form-group">
-                    <label htmlFor="bookingDetails">Booking Details <span className="req">*</span></label>
-                    <input id="bookingDetails" type="text" required placeholder="e.g. Banquet Suite & Lawn Access" value={bookingDetails} onChange={(e) => setBookingDetails(e.target.value)} />
+                  <div className="field">
+                    <label htmlFor="bookingDetails">Details <span className="req" aria-hidden="true">*</span></label>
+                    <input id="bookingDetails" type="text" required placeholder="Banquet suite & lawn access" value={bookingDetails} onChange={(e) => setBookingDetails(e.target.value)} />
                   </div>
 
-                  <h3 className="form-section full-width">Pricing and token</h3>
+                  <h3 className="form-section">Pricing and token</h3>
 
-                  <div className="form-group full-width">
-                    <label htmlFor="discountMenuSelect">Discount / Offer <span className="req">*</span></label>
-                    <select id="discountMenuSelect" className="form-select" style={{ width: '100%' }} value={discountType} onChange={(e) => setDiscountType(e.target.value)}>
-                      <option value="None">No Discount (0)</option>
-                    <optgroup label="Preset Discount Amounts">
-                      <option value="50">₹50 Discount</option>
-                      <option value="60">₹60 Discount</option>
-                      <option value="75">₹75 Discount</option>
-                      <option value="85">₹85 Discount</option>
-                      <option value="100">₹100 Discount</option>
-                      <option value="115">₹115 Discount</option>
-                      <option value="125">₹125 Discount</option>
-                      <option value="150">₹150 Discount</option>
-                      <option value="175">₹175 Discount</option>
-                      <option value="200">₹200 Discount</option>
-                    </optgroup>
-                    <optgroup label="Special Offers">
-                      <option value="Big Buffet">Big Buffet</option>
-                      <option value="Group offer for 4">Group offer for 4</option>
-                      <option value="Group offer for 6">Group offer for 6</option>
-                      <option value="Group offer for 8">Group offer for 8</option>
-                    </optgroup>
+                  <div className="field span-2">
+                    <label htmlFor="discountMenuSelect">Discount <span className="req" aria-hidden="true">*</span></label>
+                    <select id="discountMenuSelect" value={discountType} onChange={(e) => setDiscountType(e.target.value)}>
+                      <option value="None">No discount (0)</option>
+                      <optgroup label="Preset discount amounts">
+                        <option value="50">₹50 discount</option>
+                        <option value="60">₹60 discount</option>
+                        <option value="75">₹75 discount</option>
+                        <option value="85">₹85 discount</option>
+                        <option value="100">₹100 discount</option>
+                        <option value="115">₹115 discount</option>
+                        <option value="125">₹125 discount</option>
+                        <option value="150">₹150 discount</option>
+                        <option value="175">₹175 discount</option>
+                        <option value="200">₹200 discount</option>
+                      </optgroup>
+                      <optgroup label="Special offers">
+                        <option value="Big Buffet">Big Buffet</option>
+                        <option value="Group offer for 4">Group offer for 4</option>
+                        <option value="Group offer for 6">Group offer for 6</option>
+                        <option value="Group offer for 8">Group offer for 8</option>
+                      </optgroup>
                     </select>
                   </div>
 
-                  <div className="form-group full-width">
-                    <label id="tokenStatusLabel">Token Paid Status</label>
-                    <div className="segmented" role="group" aria-labelledby="tokenStatusLabel">
-                      {["Token Paid", "Token Not Paid", "Token Not Taken"].map((status) => (
-                        <button key={status} type="button" className={`seg ${tokenStatus === status ? "active" : ""}`} aria-pressed={tokenStatus === status} onClick={() => setTokenStatus(status)}>
+                  <div className="span-2 stack">
+                    <span className="field-label" id="tokenStatusLabel">Token status</span>
+                    <div className="seg" role="group" aria-labelledby="tokenStatusLabel">
+                      {['Token Paid', 'Token Not Paid', 'Token Not Taken'].map((status) => (
+                        <button
+                          key={status}
+                          type="button"
+                          className={tokenStatus === status ? 'on' : ''}
+                          aria-pressed={tokenStatus === status}
+                          onClick={() => setTokenStatus(status)}
+                        >
                           {status}
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  {tokenStatus === "Token Paid" && (
-                    <div className="form-group">
-                      <label htmlFor="tokenAmount">Token Paid Amount (₹)</label>
-                      <input id="tokenAmount" type="number" placeholder="e.g. 1000" value={tokenAmount} onChange={(e) => setTokenAmount(e.target.value)} />
+                  {tokenStatus === 'Token Paid' && (
+                    <div className="field">
+                      <label htmlFor="tokenAmount">Amount ₹</label>
+                      <input id="tokenAmount" type="number" min="0" placeholder="1000" value={tokenAmount} onChange={(e) => setTokenAmount(e.target.value)} />
                     </div>
                   )}
 
-                  <h3 className="form-section full-width">Status</h3>
-
-                  <div className="form-group">
-                    <label htmlFor="bookingStatus">Booking Status</label>
-                    <select id="bookingStatus" className="form-select" style={{ width: '100%' }} value={bookingStatus} onChange={(e) => setBookingStatus(e.target.value)}>
+                  <div className="field">
+                    <label htmlFor="bookingStatus">Status</label>
+                    <select id="bookingStatus" value={bookingStatus} onChange={(e) => setBookingStatus(e.target.value)}>
                       <option value="Confirmed">Confirmed</option>
                       <option value="Pending">Pending</option>
                       <option value="Not Confirmed">Not Confirmed</option>
@@ -898,100 +1132,128 @@ export default function DashboardPage() {
                     </select>
                   </div>
 
-                  <div className="form-group">
-                    <label htmlFor="bookingType">Record Type</label>
-                    <select id="bookingType" className="form-select" style={{ width: '100%' }} value={bookingType} onChange={(e) => setBookingType(e.target.value)}>
-                      <option value="confirmed">Confirmed Booking</option>
-                      <option value="potential">Potential Booking / Callback</option>
+                  <div className="field">
+                    <label htmlFor="bookingType">Record</label>
+                    <select id="bookingType" value={bookingType} onChange={(e) => setBookingType(e.target.value)}>
+                      <option value="confirmed">Confirmed booking</option>
+                      <option value="potential">Potential / callback</option>
                     </select>
                   </div>
 
-                  {bookingType === "potential" && (
-                    <div className="form-group full-width callback-panel">
-                      <label htmlFor="callbackDate">Callback reminder date</label>
-                      <input id="callbackDate" className="form-select" type="date" value={callbackDate} onChange={(e) => setCallbackDate(e.target.value)} />
-                      <label htmlFor="callbackTime">Time to call</label>
-                      <input id="callbackTime" className="form-select" type="time" value={callbackTime} onChange={(e) => setCallbackTime(e.target.value)} />
-                      <button type="button" className={`btn btn-sm ${callbackReminder ? "btn-primary" : "btn-secondary"}`} onClick={() => setCallbackReminder((enabled) => !enabled)} aria-pressed={callbackReminder}>
-                        <i className={`fa-solid ${callbackReminder ? "fa-bell" : "fa-bell-slash"}`}></i> {callbackReminder ? "Callback Reminder On" : "Add Call Back Reminder"}
+                  {bookingType === 'potential' && (
+                    <div className="callout span-2">
+                      <div className="grid">
+                        <div className="field">
+                          <label htmlFor="callbackDate">Call date</label>
+                          <input id="callbackDate" type="date" value={callbackDate} onChange={(e) => setCallbackDate(e.target.value)} />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="callbackTime">Time</label>
+                          <input id="callbackTime" type="time" value={callbackTime} onChange={(e) => setCallbackTime(e.target.value)} />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn sm ${callbackReminder ? 'on' : ''}`}
+                        onClick={() => setCallbackReminder((enabled) => !enabled)}
+                        aria-pressed={callbackReminder}
+                      >
+                        <i className={`fa-solid ${callbackReminder ? 'fa-bell' : 'fa-bell-slash'}`} aria-hidden="true"></i>
+                        {callbackReminder ? 'Callback reminder on' : 'Add callback reminder'}
                       </button>
                     </div>
                   )}
 
-                  <div className="form-group full-width">
-                    <label htmlFor="notes">Notes / Remarks</label>
-                    <textarea id="notes" rows={3} placeholder="Add any special requirements..." value={notes} onChange={(e) => setNotes(e.target.value)}></textarea>
+                  <div className="field multi span-2">
+                    <label htmlFor="notes">Notes</label>
+                    <textarea id="notes" rows={3} placeholder="Any special requirements" value={notes} onChange={(e) => setNotes(e.target.value)}></textarea>
                   </div>
+                </div>
+
+                <div className="total">
+                  <span>{tokenStatus === 'Token Paid' ? 'Token collected' : 'Token not collected'}</span>
+                  <b>{formatINR(tokenStatus === 'Token Paid' ? tokenAmount : 0)}</b>
                 </div>
               </div>
 
-              <div className="modal-footer">
-                <button type="submit" className="btn btn-primary">Save</button>
-                <button type="button" className="btn btn-ghost" onClick={() => setShowModal(false)}>Cancel</button>
+              <div className="modal-foot">
+                <button type="button" className="btn" onClick={() => setShowModal(false)}>Cancel</button>
+                <button type="submit" className="btn p">
+                  <i className="fa-solid fa-check" aria-hidden="true"></i>
+                  {editingBooking ? 'Save changes' : 'Save booking'}
+                </button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Account Profile Modal */}
       {showAccountModal && (
-        <div className="modal-overlay">
-          <div className="modal-card modal-card-sm">
-            <div className="modal-header">
-              <h2><i className="fa-solid fa-user-gear" style={{ color: 'var(--ok)' }}></i> My Account Profile</h2>
-              <button className="btn-close" onClick={() => setShowAccountModal(false)}>&times;</button>
+        <div
+          className="modal-overlay"
+          onClick={(event) => { if (event.target === event.currentTarget) setShowAccountModal(false); }}
+        >
+          <div className="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+            <div className="modal-head">
+              <h2 id="account-modal-title"><i className="fa-solid fa-id-badge" aria-hidden="true"></i>My account</h2>
+              <button type="button" className="x-btn" onClick={() => setShowAccountModal(false)} aria-label="Close account profile">
+                <i className="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
             </div>
+
             <div className="modal-body">
-              <div style={{ textAlign: 'center', padding: '10px 0' }}>
-                <div style={{ width: '60px', height: '60px', background: adminMode ? 'var(--warn)' : 'var(--ok)', color: '#fff', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.8rem', fontWeight: '700', margin: '0 auto 10px' }}>
-                  {user?.name ? user.name[0].toUpperCase() : 'U'}
-                </div>
+              <div className="profile-head">
+                <span className="avatar-big" aria-hidden="true">{user?.name ? user.name[0].toUpperCase() : 'U'}</span>
                 <h3>{user?.name}</h3>
-                <p style={{ color: 'var(--dim)', fontSize: '0.85rem' }}>{user?.email}</p>
-                <div style={{ marginTop: '6px' }}>
-                  <span className="badge-tag" style={{ background: adminMode ? 'var(--warn-bg)' : 'var(--ok-bg)', color: adminMode ? 'var(--warn)' : 'var(--ok)' }}>
-                    {adminMode ? "👑 Super Admin Access" : "Standard User"}
-                  </span>
-                </div>
+                <p>{user?.email}</p>
+                <span className={`role-badge ${adminMode ? 'admin' : ''}`}>
+                  {adminMode ? 'Super admin access' : 'Standard user'}
+                </span>
               </div>
 
-              <div style={{ borderTop: '1px solid var(--line-strong)', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.85rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--dim)' }}>My Booking Entries:</span>
-                  <strong>{bookings.length} Bookings</strong>
+              <div className="kv">
+                <div>
+                  <span>My booking entries</span>
+                  <strong>{bookings.length} bookings</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--dim)' }}>Token Collected:</span>
-                  <strong style={{ color: 'var(--ok)' }}>{formatINR(tokenPaidAmt)}</strong>
+                <div>
+                  <span>Token collected</span>
+                  <strong className="ok">{formatINR(tokenPaidAmt)}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--dim)' }}>Cloud Storage Sync:</span>
-                  <strong style={{ color: isCloudConnected ? 'var(--ok)' : 'var(--warn)' }}>
-                    {isCloudConnected ? (
-                      <span><i className="fa-solid fa-cloud-check"></i> Connected (Netlify Cloud Database)</span>
-                    ) : (
-                      <span><i className="fa-solid fa-triangle-exclamation"></i> Local Storage (Connect MongoDB Atlas)</span>
-                    )}
+                <div>
+                  <span>Cloud storage sync</span>
+                  <strong className={isCloudConnected ? 'ok' : 'warn'}>
+                    <i className={`fa-solid ${isCloudConnected ? 'fa-cloud' : 'fa-triangle-exclamation'}`} aria-hidden="true"></i>{' '}
+                    {isCloudConnected ? 'Connected' : 'Not connected'}
                   </strong>
                 </div>
               </div>
 
-              <form className="password-change-panel" onSubmit={handlePasswordChange}>
-                <h3><i className="fa-solid fa-key"></i> Change Password</h3>
-                <label htmlFor="currentPassword">Current password</label>
-                <input id="currentPassword" type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required autoComplete="current-password" />
-                <label htmlFor="newPassword">New password</label>
-                <input id="newPassword" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required minLength={8} autoComplete="new-password" />
-                <label htmlFor="confirmPassword">Confirm new password</label>
-                <input id="confirmPassword" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required minLength={8} autoComplete="new-password" />
-                <button className="btn btn-primary" type="submit" disabled={changingPassword}>{changingPassword ? 'Changing…' : 'Change Password'}</button>
+              <form className="stack" onSubmit={handlePasswordChange}>
+                <h3 className="form-section">Change password</h3>
+                <div className="field">
+                  <label htmlFor="currentPassword">Current</label>
+                  <input id="currentPassword" type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required autoComplete="current-password" />
+                </div>
+                <div className="field">
+                  <label htmlFor="newPassword">New</label>
+                  <input id="newPassword" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required minLength={8} autoComplete="new-password" />
+                </div>
+                <div className="field">
+                  <label htmlFor="confirmPassword">Confirm</label>
+                  <input id="confirmPassword" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required minLength={8} autoComplete="new-password" />
+                </div>
+                <button className="btn p" type="submit" disabled={changingPassword}>
+                  <i className="fa-solid fa-key" aria-hidden="true"></i>
+                  {changingPassword ? 'Changing…' : 'Change password'}
+                </button>
               </form>
             </div>
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setShowAccountModal(false)}>Close</button>
-              <button className="btn btn-primary" onClick={handleLogout}>
-                <i className="fa-solid fa-right-from-bracket"></i> Sign Out
+
+            <div className="modal-foot">
+              <button type="button" className="btn" onClick={() => setShowAccountModal(false)}>Close</button>
+              <button type="button" className="btn danger" onClick={handleLogout}>
+                <i className="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Sign out
               </button>
             </div>
           </div>
@@ -999,44 +1261,51 @@ export default function DashboardPage() {
       )}
 
       {showAccountManagement && (
-        <div className="modal-overlay">
-          <div className="modal-card account-management-card">
-            <div className="modal-header">
-              <h2><i className="fa-solid fa-users-gear"></i> Account Management</h2>
-              <button className="btn-close" onClick={() => setShowAccountManagement(false)}>&times;</button>
+        <div
+          className="modal-overlay"
+          onClick={(event) => { if (event.target === event.currentTarget) setShowAccountManagement(false); }}
+        >
+          <div className="modal-card mid" role="dialog" aria-modal="true" aria-labelledby="accounts-modal-title">
+            <div className="modal-head">
+              <h2 id="accounts-modal-title"><i className="fa-solid fa-users-gear" aria-hidden="true"></i>Account management</h2>
+              <button type="button" className="x-btn" onClick={() => setShowAccountManagement(false)} aria-label="Close account management">
+                <i className="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
             </div>
             <div className="modal-body">
-              <p className="text-muted">Review registered accounts and their access roles. Passwords are never displayed.</p>
-              <div className="account-list">
+              <p className="sub" style={{ margin: 0 }}>
+                Registered accounts and their access roles. Passwords are never displayed.
+              </p>
+              <div className="acct-list">
                 {managedUsers.map((managedUser) => (
-                  <div className="account-row" key={managedUser.id || managedUser.email}>
+                  <div className="acct-row" key={managedUser.id || managedUser.email}>
                     <div>
                       <strong>{managedUser.name || 'Unnamed user'}</strong>
                       <span>{managedUser.email}</span>
                     </div>
-                    <span className={`badge-tag ${managedUser.role === 'admin' ? 'account-role-admin' : ''}`}>{managedUser.role || 'user'}</span>
+                    <span className={`role-badge ${managedUser.role === 'admin' ? 'admin' : ''}`}>{managedUser.role || 'user'}</span>
                   </div>
                 ))}
               </div>
             </div>
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setShowAccountManagement(false)}>Close</button>
+            <div className="modal-foot">
+              <button type="button" className="btn" onClick={() => setShowAccountManagement(false)}>Close</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Notifications */}
       {toast && (
-        <div className="toast-container">
-          <div className={`toast toast-${toast.type}`}>
-            <i className="fa-solid fa-circle-check"></i>
+        <div className="toasts" role="status" aria-live="polite">
+          <div className={`toast ${toast.type}`}>
+            <i
+              className={`fa-solid ${toast.type === 'danger' ? 'fa-circle-exclamation' : (toast.type === 'success' ? 'fa-circle-check' : 'fa-circle-info')}`}
+              aria-hidden="true"
+            ></i>
             <span>{toast.msg}</span>
           </div>
         </div>
       )}
-        </div>
-      </div>
     </div>
   );
 }
