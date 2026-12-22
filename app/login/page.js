@@ -36,64 +36,57 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="auth-page-container">
-      <div className="auth-card">
-        <div className="auth-header">
-          <i className="fa-solid fa-file-csv auth-logo"></i>
-          <h1 className="auth-title">Sign In</h1>
-          <p className="auth-subtitle">Access your Master Booking Control Hub Account</p>
+    <main className="auth">
+      <section className="card auth-card" aria-labelledby="signin-title">
+        <div className="auth-head">
+          <span className="auth-logo" aria-hidden="true"><i className="fa-solid fa-calendar-check"></i></span>
+          <h1 id="signin-title">Sign in</h1>
+          <p>Access your Booking Hub ledger</p>
         </div>
 
         {error && (
-          <div className="error-message-box">
-            <i className="fa-solid fa-circle-exclamation" style={{ marginRight: '6px' }}></i> {error}
-          </div>
+          <p className="auth-error" role="alert">
+            <i className="fa-solid fa-circle-exclamation" aria-hidden="true"></i> {error}
+          </p>
         )}
 
-        <form onSubmit={handleSubmit} className="auth-form">
-          <div className="form-group">
-            <label htmlFor="email">Email Address</label>
-            <div className="input-icon-wrapper">
-              <i className="fa-solid fa-envelope input-icon"></i>
-              <input
-                id="email"
-                type="email"
-                required
-                placeholder="name@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
+        <form className="stack" onSubmit={handleSubmit}>
+          <div className="field">
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="name@company.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
           </div>
 
-          <div className="form-group">
+          <div className="field">
             <label htmlFor="password">Password</label>
-            <div className="input-icon-wrapper">
-              <i className="fa-solid fa-lock input-icon"></i>
-              <input
-                id="password"
-                type="password"
-                required
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
+            <input
+              id="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              placeholder="Your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </div>
 
-          <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ marginTop: '8px' }}>
-            {loading ? (
-              <span><i className="fa-solid fa-circle-notch fa-spin"></i> Signing in...</span>
-            ) : (
-              <span><i className="fa-solid fa-right-to-bracket"></i> Sign In to Ledger</span>
-            )}
+          <button type="submit" className="btn p cta" disabled={loading}>
+            <span>{loading ? 'Signing in…' : 'Sign in'}</span>
+            <i className={`fa-solid ${loading ? 'fa-circle-notch fa-spin' : 'fa-arrow-right'}`} aria-hidden="true"></i>
           </button>
         </form>
 
-        <div className="auth-footer">
-          Don't have an account? <Link href="/signup">Create an Account</Link>
-        </div>
-      </div>
-    </div>
+        <p className="auth-foot">
+          Don&apos;t have an account? <Link href="/signup">Create an account</Link>
+        </p>
+      </section>
+    </main>
   );
 }

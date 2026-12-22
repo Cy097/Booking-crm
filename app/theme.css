@@ -1,0 +1,36 @@
+/* ============================================================
+   theme.css – design tokens only.
+   Change colours, radii and fonts here; nothing else needs editing.
+   Surfaces: [data-base=...]  |  AMOLED: [data-amoled=on]  |  Buttons: [data-btn=outline]
+   ============================================================ */
+:root{
+  /* ===== THEME TOKENS – paste into your CRM's global CSS ===== */
+  color-scheme:dark;
+  --accent:#b8505f;
+  --accent-hi:color-mix(in srgb,var(--accent) 72%,#fff);
+  --accent-soft:color-mix(in srgb,var(--accent) 18%,transparent);
+  --bg:#171415;--bg-side:#1d191a;--surface:#231e20;--surface-2:#2b2527;--surface-3:#352d30;
+  --line:#3a3033;--text:#f3ecea;--text-2:#b9aaa7;--text-3:#857774;
+  --ok:#4cc38a;--warn:#e5a04a;--bad:#e5604f;--info:#9b86e8;
+  --r-sm:10px;--r-md:16px;--r-lg:22px;--r-pill:999px;
+  --shadow:0 10px 30px rgba(0,0,0,.35);
+  --font:'Figtree',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+}
+[data-base=midnight]{--bg:#0e1220;--bg-side:#121828;--surface:#182033;--surface-2:#202a40;--surface-3:#2a3550;--line:#2c3855;--text:#e9eefc;--text-2:#9fb0d4;--text-3:#6b7ca3}
+[data-base=graphite]{--bg:#121212;--bg-side:#181818;--surface:#1f1f1f;--surface-2:#282828;--surface-3:#323232;--line:#333;--text:#f2f2f2;--text-2:#b0b0b0;--text-3:#7d7d7d}
+[data-base=black]{--bg:#000;--bg-side:#080808;--surface:#101010;--surface-2:#1a1a1a;--surface-3:#242424;--line:#272727;--text:#f5f5f5;--text-2:#aaa;--text-3:#777}
+[data-base=abyss]{--bg:#081316;--bg-side:#0c1a1e;--surface:#10242a;--surface-2:#173038;--surface-3:#1f3d47;--line:#21424d;--text:#e6f6f5;--text-2:#9cc2c4;--text-3:#668a8e}
+[data-base=ember]{--bg:#120e0b;--bg-side:#18120e;--surface:#211812;--surface-2:#2c2018;--surface-3:#392a20;--line:#43322a;--text:#fbefe6;--text-2:#c4aa98;--text-3:#8c7464}
+[data-base=forest]{--bg:#0a120e;--bg-side:#0f1a14;--surface:#15241b;--surface-2:#1c2f23;--surface-3:#263d2f;--line:#2a4535;--text:#e8f5ec;--text-2:#a2c3ad;--text-3:#6c8d78}
+[data-base=plum]{--bg:#130d17;--bg-side:#19111e;--surface:#231829;--surface-2:#2d2036;--surface-3:#3a2a45;--line:#43304f;--text:#f6ecfa;--text-2:#bfa6cb;--text-3:#8a7196}
+[data-base=ink]{--bg:#10101c;--bg-side:#151526;--surface:#1c1c30;--surface-2:#25253c;--surface-3:#303050;--line:#34344f;--text:#f3f1fa;--text-2:#aeaccb;--text-3:#7a7898}
+[data-base=tablely]{--bg:#1e1e1e;--bg-side:#242424;--surface:#2a2a2a;--surface-2:#333;--surface-3:#3d3d3d;--line:#444;--text:#f4f4f4;--text-2:#bdbdbd;--text-3:#888}
+[data-btn=outline] .btn.p{background:transparent;border:1.5px solid var(--accent);color:var(--accent-hi);box-shadow:none}
+[data-btn=outline] .btn.p:hover{background:var(--accent-soft)}
+[data-btn=outline] .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-hi)}
+[data-amoled=on]{--bg:#000;--bg-side:#000;--shadow:none}
+[data-amoled=on] body{background:radial-gradient(700px 400px at 90% -10%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 60%),#000}
+[data-amoled=on] body::before{opacity:.18}
+[data-amoled=on] .card{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 60%,transparent)}
+[data-amoled=on] .hero{background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 34%,#000),#050505 74%)}
+[data-amoled=on] .ring{box-shadow:none}
