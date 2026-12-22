@@ -1,8 +1,12 @@
 'use client';
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Sparkline, TrendChart, HeroArt, DishArt } from '@/components/dashboard/charts';
+import { Sparkline, TrendChart, HeroArt } from '@/components/dashboard/charts';
 import ThemePanel from '@/components/theme-panel';
+import OutcomesCard from '@/components/dashboard/outcomes-card';
+import RecentRecordings from '@/components/dashboard/recent-recordings';
+import { statusTone, tokenTone } from '@/lib/booking-ui';
 
 function formatINR(num) {
   const val = parseFloat(num) || 0;
@@ -24,22 +28,6 @@ function getTimeGreeting() {
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
   return "Good evening";
-}
-
-function statusTone(status) {
-  if (status === "Confirmed" || status === "Settled") return "ok";
-  if (status === "Pending") return "warn";
-  if (status === "Not Confirmed" || status === "Cancelled") return "bad";
-  if (status === "Rescheduled") return "info";
-  return "";
-}
-
-function tokenTone(status) {
-  if (status === "Token Paid") return "ok";
-  if (status === "Token Not Paid") return "bad";
-  if (status === "Token Not Taken") return "warn";
-  if (status === "Settled") return "info";
-  return "";
 }
 
 export default function DashboardPage() {
@@ -518,9 +506,6 @@ export default function DashboardPage() {
     confirmed: dailySeries(currentWeekDays, (b) => b.bookingStatus === "Confirmed"),
     group: dailySeries(currentWeekDays, (b) => b.discountType && b.discountType.startsWith("Group offer")),
   };
-  const recentBookings = [...overviewBookings]
-    .sort((a, b) => new Date(b.createdAt || b.bookingDate || 0) - new Date(a.createdAt || a.bookingDate || 0))
-    .slice(0, 3);
   const heroFirstName = (user?.name || user?.email || "there").split(" ")[0];
 
   if (loading) {
@@ -558,6 +543,9 @@ export default function DashboardPage() {
         <button type="button" className="nav" onClick={() => goTo('bookings-table')}>
           <i className="fa-solid fa-calendar-check" aria-hidden="true"></i> All bookings
         </button>
+        <Link className="nav" href="/dashboard/recent">
+          <i className="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Recent recordings
+        </Link>
         <button type="button" className="nav" onClick={() => goTo('callback-tracker')}>
           <i className="fa-solid fa-phone-volume" aria-hidden="true"></i> Callbacks
           {callbackBookings.length > 0 && <><span className="sp" /><span className="pill warn">{callbackBookings.length}</span></>}
@@ -706,50 +694,27 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          <section className="two" aria-label="Booking breakdown">
-            <div className="card">
-              <div className="card-head">
-                <div>
-                  <h2>Bookings by status</h2>
-                  <p>Distribution across all records</p>
-                </div>
+          <section className="card" aria-label="Booking breakdown">
+            <div className="card-head">
+              <div>
+                <h2>Bookings by status</h2>
+                <p>Distribution across all records</p>
               </div>
-              {overviewStatusBars.map((item) => (
-                <div className="bar" key={item.label}>
-                  <span>{item.label}</span>
-                  <div className="track">
-                    <div className="fill" style={{ width: `${(item.value / overviewBarMax) * 100}%`, background: item.color }}></div>
-                  </div>
-                  <b>{item.value}</b>
-                </div>
-              ))}
             </div>
-
-            <div className="card">
-              <div className="card-head">
-                <div>
-                  <h2>Recent recordings</h2>
-                  <p>Newest entries in this view</p>
+            {overviewStatusBars.map((item) => (
+              <div className="bar" key={item.label}>
+                <span>{item.label}</span>
+                <div className="track">
+                  <div className="fill" style={{ width: `${(item.value / overviewBarMax) * 100}%`, background: item.color }}></div>
                 </div>
-                <button type="button" className="btn sm" onClick={() => goTo('bookings-table')}>View all</button>
+                <b>{item.value}</b>
               </div>
-              {recentBookings.length === 0 ? (
-                <p className="muted">No bookings recorded yet. Create your first booking to see it here.</p>
-              ) : (
-                recentBookings.map((booking, index) => (
-                  <div className="cbi" key={booking.id || `${booking.phone}-${index}`}>
-                    <span className="ph" aria-hidden="true"><DishArt variant={['bowl', 'skew', 'cake'][index % 3]} /></span>
-                    <div className="cbi-main">
-                      <strong>{booking.customId || booking.phone || 'Booking'}</strong>
-                      <span className="sub">{booking.bookingDetails || 'No details'} &middot; {booking.bookingDate || 'Date not set'}</span>
-                    </div>
-                    <span className="sp" />
-                    <span className={`pill ${statusTone(booking.bookingStatus)}`}>{booking.bookingStatus || 'Pending'}</span>
-                  </div>
-                ))
-              )}
-            </div>
+            ))}
           </section>
+
+          <OutcomesCard bookings={overviewBookings} />
+
+          <RecentRecordings bookings={overviewBookings} />
 
           <section className="chips" aria-label="Quick filters">
             <span className="sub" id="quick-filter-label"><i className="fa-solid fa-filter" aria-hidden="true"></i> Quick filter</span>
